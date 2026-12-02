@@ -204,6 +204,14 @@ export async function getBookDetails(bookId) {
     [bookId]
   );
 
+  const [photos] = await pool.execute(
+    `SELECT id, image_url AS imageUrl, caption, sort_order AS sortOrder
+     FROM book_images
+     WHERE book_id = ?
+     ORDER BY sort_order ASC, id ASC`,
+    [bookId]
+  );
+
   return {
     id: b.id,
     categoryId: b.category_id,
@@ -217,6 +225,7 @@ export async function getBookDetails(bookId) {
     pages: b.pages,
     publicationDate: b.publication_date,
     coverUrl: b.cover_url,
+    photos,
     avgRating: Number(b.avg_rating || 0),
     reviewCount: b.review_count || 0,
     editions,

@@ -43,7 +43,7 @@ export function clearAuthCookies(res) {
   res.clearCookie('refreshToken', { path: '/' });
 }
 
-export async function registerCustomer({ fullName, email, phone, password, otpChannel }) {
+export async function registerCustomer({ fullName, email, phone, password }) {
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedPhone = phone.trim();
   const passwordHash = await bcrypt.hash(password, 12);
@@ -82,14 +82,12 @@ export async function registerCustomer({ fullName, email, phone, password, otpCh
   try {
     const dispatchRes = await issueAndSendOtp({
       user: createdUser,
-      channel: otpChannel,
       purpose: 'register',
     });
     otpDispatched = true;
     deliveryMode = dispatchRes.deliveryMode;
   } catch (err) {
-    // Keep account in pending_verification if OTP provider isn't configured yet
-    if (err.code !== 'EMAIL_PROVIDER_UNCONFIGURED' && err.code !== 'WHATSAPP_PROVIDER_UNCONFIGURED') {
+    if (err.code !== 'EMAIL_PROVIDER_UNCONFIGURED') {
       throw err;
     }
   }
@@ -100,10 +98,10 @@ export async function registerCustomer({ fullName, email, phone, password, otpCh
     deliveryMode,
     message:
       deliveryMode === 'dev_console'
-        ? 'Account created in dev mode: SMTP/WhatsApp credentials are not set in .env, so your OTP was logged to the server terminal.'
+        ? 'Account created in dev mode: SMTP credentials are not set in .env, so your Gmail OTP was logged to the server terminal.'
         : otpDispatched
-        ? 'Registration created. Enter the OTP sent to verify your account.'
-        : 'Account created in pending state, but the OTP provider is not configured in .env yet.',
+        ? 'Account created. Enter the 6-digit OTP sent to your Gmail address.'
+        : 'Account created in pending state, but Gmail SMTP is not configured in .env yet.',
   };
 }
 
@@ -146,7 +144,7 @@ export async function loginUser({ identifier, password }) {
   }
 
   if (!user.is_verified || user.status === 'pending_verification') {
-    throw new AppError(403, 'Account verification is required before login.', 'ACCOUNT_UNVERIFIED');
+    throw new AppError(403, 'Gmail verification is required before login.', 'ACCOUNT_UNVERIFIED');
   }
 
   await pool.execute(
@@ -162,6 +160,155 @@ export async function loginUser({ identifier, password }) {
     role: user.role,
     status: user.status,
   };
+}
+
+export async function sendEmailLoginOtp({ email }) {
+  const pool = getPool();
+  const norm = email.trim().toLowerCase();
+  const [rows] = await pool.execute(
+    `SELECT u.id, u.full_name, u.email, u.phone, u.is_verified, u.status, u.locked_until, r.name AS role
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     WHERE LOWER(u.email) = ?
+     LIMIT 1`,
+    [norm]
+  );
+
+  if (!rows.length) {
+    throw new AppError(404, 'No account found with that Gmail address.', 'USER_NOT_FOUND');
+  }
+
+  const user = rows[0];
+  if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+    throw new AppError(423, 'Account temporarily locked due to multiple failed attempts.', 'ACCOUNT_LOCKED');
+  }
+  if (user.status === 'deactivated') {
+    throw new AppError(403, 'This account has been deactivated.', 'ACCOUNT_DEACTIVATED');
+  }
+  if (!user.is_verified || user.status === 'pending_verification') {
+    throw new AppError(403, 'Please verify your new account first.', 'ACCOUNT_UNVERIFIED');
+  }
+
+  return issueAndSendOtp({ user, purpose: 'login' });
+}
+
+export async function verifyEmailLoginOtp({ email, otp }) {
+  const pool = getPool();
+  const norm = email.trim().toLowerCase();
+  const [rows] = await pool.execute(
+    `SELECT u.id, u.full_name, u.email, u.phone, u.is_verified, u.status, u.locked_until, r.name AS role
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     WHERE LOWER(u.email) = ?
+     LIMIT 1`,
+    [norm]
+  );
+
+  if (!rows.length) {
+    throw new AppError(401, 'Invalid Gmail OTP login attempt.', 'INVALID_CREDENTIALS');
+  }
+
+  const user = rows[0];
+  if (user.status !== 'active' || !user.is_verified) {
+    throw new AppError(403, 'Account is inactive or unverified.', 'ACCOUNT_INACTIVE');
+  }
+
+  await verifyUserOtp({ userId: user.id, purpose: 'login', otp });
+
+  await pool.execute(
+    'UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = ?',
+    [user.id]
+  );
+
+  return {
+    id: user.id,
+    fullName: user.full_name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    status: user.status,
+  };
+}
+
+/**
+ * Verifies a Google Sign-In ID token via Google's tokeninfo endpoint
+ * and signs in or registers a Customer account.
+ */
+export async function authenticateWithGoogle({ credential }) {
+  if (!env.google.clientId) {
+    throw new AppError(
+      503,
+      'Google Sign-In is not configured. Set GOOGLE_CLIENT_ID in .env.',
+      'GOOGLE_AUTH_UNCONFIGURED'
+    );
+  }
+
+  const verifyUrl = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`;
+  const gRes = await fetch(verifyUrl);
+  if (!gRes.ok) {
+    throw new AppError(401, 'Invalid Google Sign-In credential.', 'GOOGLE_TOKEN_INVALID');
+  }
+  const payload = await gRes.json();
+
+  if (payload.aud !== env.google.clientId || payload.email_verified !== 'true' || !payload.email) {
+    throw new AppError(401, 'Google token verification failed.', 'GOOGLE_TOKEN_INVALID');
+  }
+
+  const email = payload.email.trim().toLowerCase();
+  const fullName = (payload.name || email.split('@')[0]).trim().slice(0, 120);
+  const avatarUrl = payload.picture || null;
+
+  return withTransaction(async (conn) => {
+    const [existing] = await conn.execute(
+      `SELECT u.id, u.full_name, u.email, u.phone, u.status, r.name AS role
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+       WHERE LOWER(u.email) = ?
+       LIMIT 1`,
+      [email]
+    );
+
+    if (existing.length > 0) {
+      const u = existing[0];
+      if (u.status === 'deactivated' || u.status === 'locked') {
+        throw new AppError(403, 'This account is inactive or locked.', 'ACCOUNT_INACTIVE');
+      }
+      await conn.execute(
+        'UPDATE users SET is_verified = TRUE, status = "active", failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = ?',
+        [u.id]
+      );
+      return {
+        id: u.id,
+        fullName: u.full_name,
+        email: u.email,
+        phone: u.phone,
+        role: u.role,
+        status: 'active',
+      };
+    }
+
+    // New users created via Google Sign-In are strictly assigned the customer role
+    const randomPassHash = await bcrypt.hash(generateRandomToken(32), 12);
+    const [res] = await conn.execute(
+      `INSERT INTO users (role_id, full_name, email, phone, password_hash, is_verified, status, last_login_at)
+       VALUES (?, ?, ?, NULL, ?, TRUE, 'active', NOW())`,
+      [ROLE_IDS.customer, fullName, email, randomPassHash]
+    );
+
+    const userId = res.insertId;
+    await conn.execute('INSERT INTO user_profiles (user_id, avatar_url) VALUES (?, ?)', [userId, avatarUrl]);
+    await conn.execute('INSERT INTO carts (user_id) VALUES (?)', [userId]);
+    await conn.execute('INSERT INTO wishlists (user_id) VALUES (?)', [userId]);
+
+    return {
+      id: userId,
+      fullName,
+      email,
+      phone: null,
+      role: 'customer',
+      status: 'active',
+    };
+  });
 }
 
 export async function rotateRefreshToken(refreshJwt) {
@@ -202,19 +349,18 @@ export async function revokeRefreshToken(refreshJwt) {
   }
 }
 
-export async function requestPasswordReset({ identifier, channel }) {
+export async function requestPasswordReset({ identifier }) {
   const user = await findUserByIdentifier(identifier);
-  if (!user) return; // Prevent account enumeration
-  await issueAndSendOtp({ user, channel, purpose: 'reset_password' });
+  if (!user) return;
+  await issueAndSendOtp({ user, purpose: 'reset_password' });
 }
 
-export async function resetPasswordWithOtp({ identifier, channel, otp, newPassword }) {
+export async function resetPasswordWithOtp({ identifier, otp, newPassword }) {
   const user = await findUserByIdentifier(identifier);
   if (!user) throw new AppError(400, 'Invalid reset request', 'INVALID_REQUEST');
 
   await verifyUserOtp({
     userId: user.id,
-    channel,
     purpose: 'reset_password',
     otp,
   });

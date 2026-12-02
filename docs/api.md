@@ -6,17 +6,21 @@ Authentication uses `HttpOnly` cookies (`accessToken`, `refreshToken`) issued up
 
 ## 1. Health & Auth (`/auth`)
 - `GET /health` — Service health check
-- `POST /auth/register` — Register customer (`fullName`, `email`, `phone`, `password`, `confirmPassword`, `otpChannel`). Locks role to `customer`.
+- `GET /auth/providers` — Reports enabled free Gmail OTP / Google Sign-In provider status.
+- `POST /auth/google` — Verifies a Google Sign-In ID token (`credential`) via Google OAuth2 `tokeninfo` and issues session cookies.
+- `POST /auth/register` — Register customer (`fullName`, `email`, `phone`, `password`, `confirmPassword`) and send free Gmail verification OTP. Locks role to `customer`.
 - `POST /auth/login` — Authenticate with `identifier` + `password`. Enforces account lock after 5 failed attempts.
+- `POST /auth/login-otp/send` — Send a single-use 6-digit login OTP to a registered, verified Gmail address.
+- `POST /auth/login-otp/verify` — Verify the Gmail login OTP and issue `HttpOnly` session cookies.
 - `POST /auth/refresh` — Rotate refresh token cookie and issue new access cookie.
 - `POST /auth/logout` — Revoke refresh token and clear cookies.
 - `GET /auth/me` — Return authenticated user + server-resolved permissions.
-- `POST /auth/forgot-password` — Dispatch reset OTP (`email` or `whatsapp`).
-- `POST /auth/reset-password` — Verify OTP and update password (revokes active refresh tokens).
+- `POST /auth/forgot-password` — Dispatch Gmail reset OTP (`identifier`).
+- `POST /auth/reset-password` — Verify Gmail OTP and update password (revokes active refresh tokens).
 
 ## 2. OTP Verification (`/otp`)
-- `POST /otp/send` — Dispatch single-use 6-digit OTP (`email` or `whatsapp`) with cooldown and rate limiting.
-- `POST /otp/verify` — Verify OTP (`identifier`, `channel`, `otp`, `purpose`). Activates customer account when `purpose=register`.
+- `POST /otp/send` — Dispatch single-use 6-digit Gmail OTP (`identifier`, `purpose`) with cooldown and rate limiting.
+- `POST /otp/verify` — Verify Gmail OTP (`identifier`, `otp`, `purpose`). Activates customer account when `purpose=register`.
 
 ## 3. Books, Previews & Reviews (`/books`)
 - `GET /books/home` — Featured, trending, bestselling, newest, special offers, and categories.
@@ -28,6 +32,8 @@ Authentication uses `HttpOnly` cookies (`accessToken`, `refreshToken`) issued up
 - `POST /books` *(Permission: `books:manage`)* — Create book, initial edition, and inventory.
 - `POST /books/categories` *(Permission: `books:manage`)* — Create category.
 - `POST /books/:id/cover` *(Permission: `books:manage`)* — Upload JPEG/PNG/WEBP cover (magic-byte verified).
+- `POST /books/:id/photos` *(Permission: `books:manage`)* — Upload up to 6 additional JPEG/PNG/WEBP book gallery photos (magic-byte verified).
+- `DELETE /books/:id/photos/:photoId` *(Permission: `books:manage`)* — Remove a book gallery photo.
 - `POST /books/:id/previews` *(Permission: `previews:upload`)* — Upload preview page (`cover`, `toc`, `sample`).
 - `PATCH /books/previews/:previewId/approve` *(Role: `admin_developer`)* — Approve uploaded preview page.
 - `DELETE /books/:id` *(Permission: `books:manage`)* — Archive book.

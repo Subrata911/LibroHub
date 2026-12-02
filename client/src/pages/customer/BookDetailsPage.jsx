@@ -15,6 +15,7 @@ export function BookDetailsPage() {
 
   const [book, setBook] = useState(null);
   const [selectedEdition, setSelectedEdition] = useState(null);
+  const [activePhotoUrl, setActivePhotoUrl] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [showPreview, setShowPreview] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -27,6 +28,7 @@ export function BookDetailsPage() {
     try {
       const data = await apiRequest(`/books/${id}`);
       setBook(data.book);
+      setActivePhotoUrl(data.book?.coverUrl || data.book?.photos?.[0]?.imageUrl || '');
       if (data.book?.editions?.length) {
         setSelectedEdition((prev) => prev || data.book.editions[0]);
       }
@@ -117,14 +119,41 @@ export function BookDetailsPage() {
       >
         <div>
           <div style={{ aspectRatio: '3 / 4', background: 'var(--bg-subtle)', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-            {book.coverUrl ? (
-              <img src={book.coverUrl} alt={book.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            {activePhotoUrl || book.coverUrl ? (
+              <img src={activePhotoUrl || book.coverUrl} alt={book.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             ) : (
               <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, fontFamily: 'var(--font-display)', fontSize: '1.4rem', textAlign: 'center' }}>
                 {book.title}
               </div>
             )}
           </div>
+
+          {((book.coverUrl ? 1 : 0) + (book.photos?.length || 0)) > 1 && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              {[...(book.coverUrl ? [{ id: 'cover', imageUrl: book.coverUrl }] : []), ...(book.photos || [])].map((photo) => {
+                const selected = (activePhotoUrl || book.coverUrl) === photo.imageUrl;
+                return (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setActivePhotoUrl(photo.imageUrl)}
+                    style={{
+                      padding: 0,
+                      border: `2px solid ${selected ? 'var(--accent-primary)' : 'var(--border-color)'}`,
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                      width: 54,
+                      height: 70,
+                      cursor: 'pointer',
+                      background: 'var(--bg-subtle)',
+                    }}
+                  >
+                    <img src={photo.imageUrl} alt={book.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <button
             type="button"
@@ -229,8 +258,7 @@ export function BookDetailsPage() {
               fontSize: '0.88rem',
             }}
           >
-            <div><strong>ISBN:</strong> {selectedEdition?.isbn || 'N/A'}</div>
-            <div><strong>SKU:</strong> {selectedEdition?.sku || 'N/A'}</div>
+            <div><strong>Format:</strong> {selectedEdition?.format?.toUpperCase() || 'N/A'}</div>
             <div><strong>Language:</strong> {book.language}</div>
             <div><strong>Pages:</strong> {book.pages || 'N/A'}</div>
             <div><strong>Published:</strong> {book.publicationDate ? String(book.publicationDate).slice(0, 10) : 'N/A'}</div>

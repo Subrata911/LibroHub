@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS users (
   role_id TINYINT UNSIGNED NOT NULL,
   full_name VARCHAR(120) NOT NULL,
   email VARCHAR(190) NOT NULL UNIQUE,
-  phone VARCHAR(24) NOT NULL UNIQUE,
+  phone VARCHAR(24) NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   is_verified BOOLEAN NOT NULL DEFAULT FALSE,
   status ENUM('pending_verification', 'active', 'deactivated', 'locked') NOT NULL DEFAULT 'pending_verification',
@@ -121,12 +121,12 @@ CREATE TABLE IF NOT EXISTS developer_tasks (
   CONSTRAINT fk_task_by FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 4. OTP VERIFICATIONS
+-- 4. OTP VERIFICATIONS (Gmail / Email OTP)
 CREATE TABLE IF NOT EXISTS otp_verifications (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,
-  channel ENUM('email', 'whatsapp') NOT NULL,
-  purpose ENUM('register', 'reset_password', 'admin_reauth') NOT NULL,
+  channel ENUM('email') NOT NULL DEFAULT 'email',
+  purpose ENUM('register', 'login', 'reset_password', 'admin_reauth') NOT NULL,
   otp_hash CHAR(64) NOT NULL,
   attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
   max_attempts TINYINT UNSIGNED NOT NULL DEFAULT 5,
@@ -214,6 +214,19 @@ CREATE TABLE IF NOT EXISTS book_previews (
   INDEX idx_preview_book (book_id, is_approved, page_order),
   CONSTRAINT fk_prev_book FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
   CONSTRAINT fk_prev_approver FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS book_images (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  book_id BIGINT UNSIGNED NOT NULL,
+  image_url VARCHAR(500) NOT NULL,
+  caption VARCHAR(160) NULL,
+  sort_order INT UNSIGNED NOT NULL DEFAULT 1,
+  created_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_book_images_book (book_id, sort_order),
+  CONSTRAINT fk_bi_book FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
+  CONSTRAINT fk_bi_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- 6. CARTS, WISHLISTS & ADDRESSES (D4)

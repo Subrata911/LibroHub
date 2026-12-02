@@ -2,7 +2,7 @@ import { env } from '../../config/env.js';
 import { getPool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { constantTimeEqual, generateNumericOtp, sha256 } from '../../utils/crypto.js';
-import { dispatchEmailOtp, dispatchWhatsAppOtp } from './otp.providers.js';
+import { dispatchEmailOtp } from './otp.providers.js';
 
 export async function findUserByIdentifier(identifier) {
   const pool = getPool();
@@ -18,7 +18,8 @@ export async function findUserByIdentifier(identifier) {
   return rows[0] || null;
 }
 
-export async function issueAndSendOtp({ user, channel, purpose }) {
+export async function issueAndSendOtp({ user, purpose }) {
+  const channel = 'email';
   const pool = getPool();
 
   // Enforce resend cooldown
@@ -58,12 +59,12 @@ export async function issueAndSendOtp({ user, channel, purpose }) {
     [user.id, channel, purpose, otpHash, env.otp.maxAttempts, expiresAt]
   );
 
-  let delivery;
-  if (channel === 'whatsapp') {
-    delivery = await dispatchWhatsAppOtp({ to: user.phone, otp });
-  } else {
-    delivery = await dispatchEmailOtp({ to: user.email, otp, fullName: user.full_name });
-  }
+  const delivery = await dispatchEmailOtp({
+    to: user.email,
+    otp,
+    fullName: user.full_name,
+    purpose,
+  });
 
   return {
     cooldownSeconds: env.otp.resendCooldownSeconds,
@@ -72,7 +73,8 @@ export async function issueAndSendOtp({ user, channel, purpose }) {
   };
 }
 
-export async function verifyUserOtp({ userId, channel, purpose, otp }) {
+export async function verifyUserOtp({ userId, purpose, otp }) {
+  const channel = 'email';
   return withTransaction(async (conn) => {
     const [rows] = await conn.execute(
       `SELECT id, otp_hash, attempts, max_attempts, expires_at

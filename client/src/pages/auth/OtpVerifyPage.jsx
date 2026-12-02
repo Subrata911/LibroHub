@@ -12,7 +12,6 @@ export function OtpVerifyPage() {
   const { showToast } = useToast();
 
   const [email, setEmail] = useState(location.state?.email || '');
-  const [channel, setChannel] = useState(location.state?.channel || 'email');
   const [otp, setOtp] = useState('');
   const [cooldown, setCooldown] = useState(location.state?.otpDispatched ? 60 : 0);
   const [deliveryMode, setDeliveryMode] = useState(location.state?.deliveryMode || '');
@@ -33,10 +32,10 @@ export function OtpVerifyPage() {
     try {
       await apiRequest('/otp/verify', {
         method: 'POST',
-        body: { identifier: email, channel, otp, purpose: 'register' },
+        body: { identifier: email, otp, purpose: 'register' },
       });
       await reloadSession();
-      showToast('Account verified and activated!', 'success');
+      showToast('Gmail verified and account activated!', 'success');
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'OTP verification failed');
@@ -51,18 +50,18 @@ export function OtpVerifyPage() {
     try {
       const data = await apiRequest('/otp/send', {
         method: 'POST',
-        body: { identifier: email, channel, purpose: 'register' },
+        body: { identifier: email, purpose: 'register' },
       });
       setCooldown(data.cooldownSeconds || 60);
       setDeliveryMode(data.deliveryMode || '');
       showToast(
         data.deliveryMode === 'dev_console'
-          ? 'Dev mode: check your npm run dev server terminal for the OTP.'
-          : `OTP dispatched via ${channel === 'whatsapp' ? 'WhatsApp' : 'Email'}.`,
+          ? 'Dev mode: check your npm run dev server terminal for the Gmail OTP.'
+          : 'Gmail OTP dispatched to your inbox.',
         data.deliveryMode === 'dev_console' ? 'info' : 'success'
       );
     } catch (err) {
-      setError(err.message || 'Failed to send OTP');
+      setError(err.message || 'Failed to send Gmail OTP');
     } finally {
       setResending(false);
     }
@@ -74,16 +73,16 @@ export function OtpVerifyPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <ShieldCheck size={24} color="var(--accent-secondary)" />
           <h1 className="heading-display" style={{ fontSize: '1.6rem' }}>
-            Verify Your Account
+            Verify Your Gmail
           </h1>
         </div>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginTop: 0 }}>
-          Choose WhatsApp or Gmail OTP, enter the 6-digit single-use verification code, and activate your account.
+          Enter the 6-digit single-use verification code sent to your Gmail address to activate your account.
         </p>
 
         {deliveryMode === 'dev_console' && (
           <div className="badge badge-warning" style={{ display: 'block', padding: '10px 12px', borderRadius: 8, marginBottom: 16, whiteSpace: 'normal', lineHeight: 1.45 }}>
-            <strong>Local Dev Mode:</strong> Gmail SMTP / WhatsApp API credentials are not configured in <code>.env</code> yet, so the OTP was printed to your <code>npm run dev</code> server terminal instead of being sent externally.
+            <strong>Local Dev Mode:</strong> Gmail SMTP credentials (<code>SMTP_USER</code> / <code>SMTP_PASS</code>) are not configured in <code>.env</code> yet, so the OTP was printed to your <code>npm run dev</code> server terminal.
           </div>
         )}
 
@@ -95,9 +94,10 @@ export function OtpVerifyPage() {
 
         <form onSubmit={handleVerify}>
           <div className="form-group">
-            <label className="form-label" htmlFor="otp-email">Registered Email or Phone</label>
+            <label className="form-label" htmlFor="otp-email">Registered Gmail Address</label>
             <input
               id="otp-email"
+              type="email"
               className="form-input"
               required
               value={email}
@@ -107,20 +107,7 @@ export function OtpVerifyPage() {
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="otp-channel">Verification Channel</label>
-            <select
-              id="otp-channel"
-              className="form-select"
-              value={channel}
-              onChange={(e) => setChannel(e.target.value)}
-            >
-              <option value="email">Option B: Gmail / Email OTP</option>
-              <option value="whatsapp">Option A: WhatsApp OTP</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="otp-code">6-Digit OTP</label>
+            <label className="form-label" htmlFor="otp-code">6-Digit Gmail OTP</label>
             <input
               id="otp-code"
               className="form-input"
@@ -150,7 +137,7 @@ export function OtpVerifyPage() {
             disabled={cooldown > 0 || resending || !email}
             onClick={handleResend}
           >
-            {resending ? 'Sending...' : 'Send / Resend OTP'}
+            {resending ? 'Sending...' : 'Send / Resend Gmail OTP'}
           </button>
         </div>
       </div>

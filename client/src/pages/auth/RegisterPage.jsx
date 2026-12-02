@@ -1,21 +1,45 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../../api/http.js';
+import { GoogleSignInButton } from '../../components/GoogleSignInButton.jsx';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 
 export function RegisterPage() {
+  const { loginWithGoogle } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const [providers, setProviders] = useState({ googleClientId: null });
   const [form, setForm] = useState({
     fullName: '',
     email: '',
     phone: '',
     password: '',
     confirmPassword: '',
-    otpChannel: 'email',
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    apiRequest('/auth/providers').then(setProviders).catch(() => {});
+  }, []);
+
+  const handleGoogleCredential = useCallback(
+    async (credential) => {
+      setError('');
+      setSubmitting(true);
+      try {
+        const user = await loginWithGoogle(credential);
+        showToast(`Welcome, ${user.fullName}!`, 'success');
+        navigate('/', { replace: true });
+      } catch (err) {
+        setError(err.message || 'Google Sign-Up failed');
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [loginWithGoogle, navigate, showToast]
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -30,12 +54,10 @@ export function RegisterPage() {
         method: 'POST',
         body: form,
       });
-      showToast(data.message || 'Account created. Complete OTP verification to activate.', 'success');
+      showToast(data.message || 'Account created. Verify your Gmail OTP to activate.', 'success');
       navigate('/verify-otp', {
         state: {
           email: form.email,
-          phone: form.phone,
-          channel: form.otpChannel,
           otpDispatched: data.otpDispatched,
           deliveryMode: data.deliveryMode,
         },
@@ -54,7 +76,7 @@ export function RegisterPage() {
           Create Customer Account
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginTop: 0, marginBottom: 20 }}>
-          Verify your identity with a single-use OTP via Gmail or WhatsApp to activate your account.
+          We will send a free 6-digit single-use verification OTP to your Gmail address to activate your account.
         </p>
 
         {error && (
@@ -78,7 +100,7 @@ export function RegisterPage() {
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="reg-email">Gmail Address</label>
+            <label className="form-label" htmlFor="reg-email">Gmail Address (OTP Verification)</label>
             <input
               id="reg-email"
               type="email"
@@ -91,7 +113,7 @@ export function RegisterPage() {
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="reg-phone">Phone / WhatsApp Number (with country code)</label>
+            <label className="form-label" htmlFor="reg-phone">Phone Number (for delivery updates)</label>
             <input
               id="reg-phone"
               type="tel"
@@ -132,55 +154,12 @@ export function RegisterPage() {
             </div>
           </div>
 
-          <div className="form-group">
-            <span className="form-label">Preferred OTP Verification Method</span>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label
-                style={{
-                  border: `2px solid ${form.otpChannel === 'email' ? 'var(--accent-primary)' : 'var(--border-color)'}`,
-                  borderRadius: 10,
-                  padding: '10px 12px',
-                  cursor: 'pointer',
-                  background: form.otpChannel === 'email' ? 'var(--accent-primary-soft)' : '#fff',
-                }}
-              >
-                <input
-                  type="radio"
-                  name="otpChannel"
-                  value="email"
-                  checked={form.otpChannel === 'email'}
-                  onChange={(e) => setForm({ ...form, otpChannel: e.target.value })}
-                />{' '}
-                <strong>Gmail OTP</strong>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Send code via SMTP/Gmail</div>
-              </label>
-
-              <label
-                style={{
-                  border: `2px solid ${form.otpChannel === 'whatsapp' ? 'var(--accent-primary)' : 'var(--border-color)'}`,
-                  borderRadius: 10,
-                  padding: '10px 12px',
-                  cursor: 'pointer',
-                  background: form.otpChannel === 'whatsapp' ? 'var(--accent-primary-soft)' : '#fff',
-                }}
-              >
-                <input
-                  type="radio"
-                  name="otpChannel"
-                  value="whatsapp"
-                  checked={form.otpChannel === 'whatsapp'}
-                  onChange={(e) => setForm({ ...form, otpChannel: e.target.value })}
-                />{' '}
-                <strong>WhatsApp OTP</strong>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Send via WhatsApp Business API</div>
-              </label>
-            </div>
-          </div>
-
           <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
-            {submitting ? 'Creating Account...' : 'Register & Send OTP'}
+            {submitting ? 'Creating Account...' : 'Create Account & Send Gmail OTP'}
           </button>
         </form>
+
+        <GoogleSignInButton clientId={providers.googleClientId} onCredential={handleGoogleCredential} text="signup_with" />
 
         <p style={{ marginTop: 18, marginBottom: 0, textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
           Already registered?{' '}

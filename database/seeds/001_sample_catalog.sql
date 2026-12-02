@@ -7,12 +7,13 @@ INSERT IGNORE INTO book_categories (id, name, slug) VALUES
   (3, 'Business & Economics', 'business-economics'),
   (4, 'Science & Mathematics', 'science-mathematics');
 
-INSERT IGNORE INTO books (id, category_id, title, slug, author, publisher, description, language, pages, publication_date, is_featured, is_trending, sales_count, avg_rating, review_count, status)
+INSERT INTO books (id, category_id, title, slug, author, publisher, description, language, pages, publication_date, cover_url, is_featured, is_trending, sales_count, avg_rating, review_count, status)
 VALUES
-  (1, 1, 'Clean Software Architecture', 'clean-software-architecture', 'Robert C. Martin', 'Pearson', 'A practical guide to software structure, modular boundaries, and maintainable systems.', 'English', 432, '2024-02-15', TRUE, TRUE, 145, 4.80, 12, 'active'),
-  (2, 1, 'Designing Data-Intensive Applications', 'designing-data-intensive-applications', 'Martin Kleppmann', 'OReilly Media', 'Deep dive into reliable, scalable, and maintainable distributed data systems.', 'English', 616, '2023-11-10', TRUE, TRUE, 210, 4.90, 24, 'active'),
-  (3, 2, 'The Midnight Library', 'the-midnight-library', 'Matt Haig', 'Penguin Books', 'Between life and death there is a library of infinite possibilities and second chances.', 'English', 304, '2022-05-20', TRUE, FALSE, 98, 4.50, 9, 'active'),
-  (4, 3, 'The Psychology of Money', 'the-psychology-of-money', 'Morgan Housel', 'Jaico Publishing', 'Timeless lessons on wealth, greed, and happiness through behavioral finance.', 'English', 252, '2023-08-01', FALSE, TRUE, 320, 4.75, 31, 'active');
+  (1, 1, 'Clean Software Architecture', 'clean-software-architecture', 'Robert C. Martin', 'Pearson', 'A practical guide to software structure, modular boundaries, and maintainable systems.', 'English', 432, '2024-02-15', '/uploads/covers/clean-software-architecture.jpg', TRUE, TRUE, 145, 4.80, 12, 'active'),
+  (2, 1, 'Designing Data-Intensive Applications', 'designing-data-intensive-applications', 'Martin Kleppmann', 'OReilly Media', 'Deep dive into reliable, scalable, and maintainable distributed data systems.', 'English', 616, '2023-11-10', '/uploads/covers/designing-data-intensive-applications.jpg', TRUE, TRUE, 210, 4.90, 24, 'active'),
+  (3, 2, 'The Midnight Library', 'the-midnight-library', 'Matt Haig', 'Penguin Books', 'Between life and death there is a library of infinite possibilities and second chances.', 'English', 304, '2022-05-20', '/uploads/covers/the-midnight-library.jpg', TRUE, FALSE, 98, 4.50, 9, 'active'),
+  (4, 3, 'The Psychology of Money', 'the-psychology-of-money', 'Morgan Housel', 'Jaico Publishing', 'Timeless lessons on wealth, greed, and happiness through behavioral finance.', 'English', 252, '2023-08-01', '/uploads/covers/the-psychology-of-money.jpg', FALSE, TRUE, 320, 4.75, 31, 'active')
+ON DUPLICATE KEY UPDATE cover_url = VALUES(cover_url);
 
 INSERT IGNORE INTO book_editions (id, book_id, format, isbn, sku, price, discount_price, tax_rate, max_per_order)
 VALUES

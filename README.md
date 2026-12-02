@@ -4,7 +4,7 @@ A full-stack e-commerce bookstore and role-governed Developer/Admin Management S
 
 ## Key Features
 - **Three Separate Interfaces**:
-  - **Customer Interface**: Registration with Gmail or WhatsApp OTP, catalog search/filtering, Paperback/Hardcover/E-Book editions, publisher-approved book page previewer, cart, wishlist, checkout (UPI/Cards/NetBanking via Razorpay + COD), shipment tracking, cancellations, and verified-buyer reviews.
+  - **Customer Interface**: Registration & login with free Gmail OTP, catalog search/filtering, Paperback/Hardcover/E-Book editions, publisher-approved book page previewer, cart, wishlist, checkout (UPI/Cards/NetBanking via Razorpay + COD), shipment tracking, cancellations, and verified-buyer reviews.
   - **Normal Developer Interface**: Individual developer profile, assigned permissions & tasks, permitted catalog tools, and full personal shopping experience.
   - **Admin Developer Interface**: Protected bootstrap (1–2 trusted admins), developer invitations & CRUD, permission assignment, developer promotion, atomic Admin ownership transfer (with re-authentication + audit trail), book/preview/order/customer management, and sales reports.
 
@@ -56,8 +56,7 @@ npm run dev:client   # Starts React app on http://localhost:5173
 ```
 
 ## External Provider Credentials Required for Live Services
-- **Gmail / Email OTP**: Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. (For local development without SMTP, you may set `DEV_OTP_CONSOLE=true` in `.env` so OTPs print only to your local server terminal.)
-- **WhatsApp OTP**: Set `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_TOKEN`, `WHATSAPP_OTP_TEMPLATE_NAME` from your Meta WhatsApp Business Cloud API app.
+- **Free Gmail OTP**: Set `SMTP_HOST=smtp.gmail.com`, `SMTP_USER=your_gmail@gmail.com`, `SMTP_PASS=<16-char Google App Password>`, `SMTP_FROM="LibroHub Bookstore <your_gmail@gmail.com>"`. (For local development without SMTP, `DEV_OTP_CONSOLE=true` prints OTPs only to your local server terminal.)
 - **Razorpay Payments**: Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`. (Cash on Delivery works out of the box.)
 
 ## Testing

@@ -2,6 +2,12 @@ node_modules/
 client/dist/
 server/uploads/*
 !server/uploads/.gitkeep
+!server/uploads/covers/
+server/uploads/covers/*
+!server/uploads/covers/clean-software-architecture.jpg
+!server/uploads/covers/designing-data-intensive-applications.jpg
+!server/uploads/covers/the-midnight-library.jpg
+!server/uploads/covers/the-psychology-of-money.jpg
 .env
 .env.local
 *.log

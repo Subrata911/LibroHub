@@ -31,6 +31,24 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const loginWithOtp = async ({ email, otp }) => {
+    const data = await apiRequest('/auth/login-otp/verify', {
+      method: 'POST',
+      body: { email, otp },
+    });
+    setUser(data.user);
+    return data.user;
+  };
+
+  const loginWithGoogle = async (credential) => {
+    const data = await apiRequest('/auth/google', {
+      method: 'POST',
+      body: { credential },
+    });
+    setUser(data.user);
+    return data.user;
+  };
+
   const logout = async () => {
     try {
       await apiRequest('/auth/logout', { method: 'POST' });
@@ -56,6 +74,8 @@ export function AuthProvider({ children }) {
         loading,
         reloadSession: loadSession,
         login,
+        loginWithOtp,
+        loginWithGoogle,
         logout,
         hasPermission,
       }}

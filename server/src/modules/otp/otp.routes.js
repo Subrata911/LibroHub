@@ -11,34 +11,31 @@ const router = Router();
 
 const sendSchema = z.object({
   identifier: z.string().min(3),
-  channel: z.enum(['email', 'whatsapp']),
-  purpose: z.enum(['register', 'reset_password']).default('register'),
+  purpose: z.enum(['register', 'login', 'reset_password']).default('register'),
 });
 
 const verifySchema = z.object({
   identifier: z.string().min(3),
-  channel: z.enum(['email', 'whatsapp']),
   otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
-  purpose: z.enum(['register', 'reset_password']).default('register'),
+  purpose: z.enum(['register', 'login', 'reset_password']).default('register'),
 });
 
 router.post('/send', otpRateLimiter, validateBody(sendSchema), async (req, res, next) => {
   try {
     const user = await findUserByIdentifier(req.body.identifier);
     if (!user) {
-      throw new AppError(404, 'Account not found for the supplied email or phone', 'USER_NOT_FOUND');
+      throw new AppError(404, 'Account not found for the supplied Gmail address', 'USER_NOT_FOUND');
     }
     const result = await issueAndSendOtp({
       user,
-      channel: req.body.channel,
       purpose: req.body.purpose,
     });
     res.json({
       success: true,
       message:
         result.deliveryMode === 'dev_console'
-          ? 'Dev mode active: OTP logged to the backend server terminal (configure SMTP/WhatsApp in .env for real delivery).'
-          : 'OTP dispatched',
+          ? 'Dev mode active: Gmail OTP logged to the backend server terminal (configure SMTP_USER & SMTP_PASS in .env for real Gmail delivery).'
+          : 'OTP sent to your Gmail address',
       ...result,
     });
   } catch (err) {
@@ -55,7 +52,6 @@ router.post('/verify', otpRateLimiter, validateBody(verifySchema), async (req, r
 
     await verifyUserOtp({
       userId: user.id,
-      channel: req.body.channel,
       purpose: req.body.purpose,
       otp: req.body.otp,
     });
@@ -69,7 +65,7 @@ router.post('/verify', otpRateLimiter, validateBody(verifySchema), async (req, r
       await issueAuthCookies(res, { id: user.id, role: user.role });
     }
 
-    res.json({ success: true, message: 'OTP verified successfully' });
+    res.json({ success: true, message: 'Gmail OTP verified successfully' });
   } catch (err) {
     next(err);
   }

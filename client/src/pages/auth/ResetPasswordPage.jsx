@@ -9,7 +9,6 @@ export function ResetPasswordPage() {
   const { showToast } = useToast();
   const [form, setForm] = useState({
     identifier: location.state?.identifier || '',
-    channel: location.state?.channel || 'email',
     otp: '',
     newPassword: '',
     confirmPassword: '',
@@ -46,11 +45,11 @@ export function ResetPasswordPage() {
         {error && <div className="badge badge-danger" style={{ display: 'flex', padding: 10, marginBottom: 14 }}>{error}</div>}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Email or Phone</label>
-            <input className="form-input" required value={form.identifier} onChange={(e) => setForm({ ...form, identifier: e.target.value })} />
+            <label className="form-label">Gmail Address</label>
+            <input type="email" className="form-input" required value={form.identifier} onChange={(e) => setForm({ ...form, identifier: e.target.value })} />
           </div>
           <div className="form-group">
-            <label className="form-label">6-Digit OTP</label>
+            <label className="form-label">6-Digit Gmail OTP</label>
             <input className="form-input" required maxLength={6} value={form.otp} onChange={(e) => setForm({ ...form, otp: e.target.value.replace(/\D/g, '') })} />
           </div>
           <div className="form-group">

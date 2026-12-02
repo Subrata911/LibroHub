@@ -45,6 +45,10 @@ async function handleQuery(sql, params, state) {
     const user = state.users.find((u) => u.email.toLowerCase() === params[0] || u.phone === params[1]);
     return [user ? [user] : []];
   }
+  if (s.includes('FROM users u JOIN roles r ON r.id = u.role_id WHERE LOWER(u.email) = ? LIMIT 1')) {
+    const user = state.users.find((u) => u.email.toLowerCase() === params[0]);
+    return [user ? [user] : []];
+  }
   if (s.includes('FROM otp_verifications') && s.includes('FOR UPDATE')) {
     const otpRec = state.otps
       .filter((o) => o.user_id === params[0] && o.channel === params[1] && o.purpose === params[2] && o.used_at === null)
@@ -207,6 +211,17 @@ test('API RBAC, OTP security, Preview protection, and Admin Ownership Transfer i
         expires_at: new Date(Date.now() + 600000),
         used_at: null,
       },
+      {
+        id: 11,
+        user_id: 1,
+        channel: 'email',
+        purpose: 'login',
+        otp_hash: sha256('1:login:246810'),
+        attempts: 0,
+        max_attempts: 5,
+        expires_at: new Date(Date.now() + 600000),
+        used_at: null,
+      },
     ],
     previews: [{ id: 1, filePath: '/tmp/unapproved.pdf', mimeType: 'application/pdf', isApproved: 0 }],
     auditLogs: [],
@@ -214,6 +229,19 @@ test('API RBAC, OTP security, Preview protection, and Admin Ownership Transfer i
 
   setPool(createMockDb(state));
   const app = createApp();
+
+  await t.test('Auth providers endpoint reports status and Google endpoint rejects unconfigured setup', async () => {
+    const prov = await invokeApp(app, { url: '/api/v1/auth/providers' });
+    assert.equal(prov.status, 200);
+    assert.equal(typeof prov.json.smtpConfigured, 'boolean');
+
+    const gRes = await invokeApp(app, {
+      method: 'POST',
+      url: '/api/v1/auth/google',
+      body: { credential: 'dummy.google.id_token_value_over_20_chars' },
+    });
+    assert.equal(gRes.status, 503);
+  });
 
   await t.test('Health check responds 200', async () => {
     const res = await invokeApp(app, { url: '/api/v1/health' });
@@ -277,23 +305,41 @@ test('API RBAC, OTP security, Preview protection, and Admin Ownership Transfer i
     const bad1 = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/otp/verify',
-      body: { identifier: 'cust@gmail.com', channel: 'email', otp: '111111', purpose: 'register' },
+      body: { identifier: 'cust@gmail.com', otp: '111111', purpose: 'register' },
     });
     assert.equal(bad1.status, 400);
 
     const bad2 = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/otp/verify',
-      body: { identifier: 'cust@gmail.com', channel: 'email', otp: '111111', purpose: 'register' },
+      body: { identifier: 'cust@gmail.com', otp: '111111', purpose: 'register' },
     });
     assert.equal(bad2.status, 400);
 
     const afterMax = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/otp/verify',
-      body: { identifier: 'cust@gmail.com', channel: 'email', otp: '654321', purpose: 'register' },
+      body: { identifier: 'cust@gmail.com', otp: '654321', purpose: 'register' },
     });
     assert.equal(afterMax.status, 400);
+  });
+
+  await t.test('Gmail OTP login verifies single-use OTP and issues auth session', async () => {
+    const res = await invokeApp(app, {
+      method: 'POST',
+      url: '/api/v1/auth/login-otp/verify',
+      body: { email: 'cust@gmail.com', otp: '246810' },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.user.email, 'cust@gmail.com');
+
+    // Reusing the same login OTP must fail (single-use)
+    const reuse = await invokeApp(app, {
+      method: 'POST',
+      url: '/api/v1/auth/login-otp/verify',
+      body: { email: 'cust@gmail.com', otp: '246810' },
+    });
+    assert.equal(reuse.status, 400);
   });
 
   await t.test('Admin ownership transfer requires re-auth + confirmation and atomically swaps roles', async () => {

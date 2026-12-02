@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authRateLimiter, otpRateLimiter } from '../../middleware/rateLimiters.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
+  authenticateWithGoogle,
   clearAuthCookies,
   issueAuthCookies,
   loginUser,
@@ -12,6 +14,8 @@ import {
   resetPasswordWithOtp,
   revokeRefreshToken,
   rotateRefreshToken,
+  sendEmailLoginOtp,
+  verifyEmailLoginOtp,
 } from './auth.service.js';
 
 const router = Router();
@@ -30,7 +34,6 @@ const registerSchema = z
     phone: z.string().min(8).max(20),
     password: passwordPolicy,
     confirmPassword: z.string(),
-    otpChannel: z.enum(['email', 'whatsapp']).default('email'),
   })
   .refine((d) => d.password === d.confirmPassword, {
     message: 'Passwords do not match',
@@ -42,15 +45,22 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+const loginOtpSendSchema = z.object({
+  email: z.string().email('Enter a valid Gmail / email address'),
+});
+
+const loginOtpVerifySchema = z.object({
+  email: z.string().email('Enter a valid Gmail / email address'),
+  otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
+});
+
 const forgotSchema = z.object({
   identifier: z.string().min(3),
-  channel: z.enum(['email', 'whatsapp']).default('email'),
 });
 
 const resetSchema = z
   .object({
     identifier: z.string().min(3),
-    channel: z.enum(['email', 'whatsapp']).default('email'),
     otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
     newPassword: passwordPolicy,
     confirmPassword: z.string(),
@@ -59,6 +69,26 @@ const resetSchema = z
     message: 'Passwords do not match',
     path: ['confirmPassword'],
   });
+
+router.get('/providers', (_req, res) => {
+  res.json({
+    success: true,
+    smtpConfigured: Boolean(env.smtp.host && env.smtp.user && env.smtp.pass),
+    devOtpConsole: env.otp.devConsole,
+    googleEnabled: Boolean(env.google.clientId),
+    googleClientId: env.google.clientId || null,
+  });
+});
+
+router.post('/google', authRateLimiter, validateBody(z.object({ credential: z.string().min(20) })), async (req, res, next) => {
+  try {
+    const user = await authenticateWithGoogle({ credential: req.body.credential });
+    await issueAuthCookies(res, user);
+    res.json({ success: true, user });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.post('/register', authRateLimiter, validateBody(registerSchema), async (req, res, next) => {
   try {
@@ -72,6 +102,32 @@ router.post('/register', authRateLimiter, validateBody(registerSchema), async (r
 router.post('/login', authRateLimiter, validateBody(loginSchema), async (req, res, next) => {
   try {
     const user = await loginUser(req.body);
+    await issueAuthCookies(res, user);
+    res.json({ success: true, user });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/login-otp/send', otpRateLimiter, validateBody(loginOtpSendSchema), async (req, res, next) => {
+  try {
+    const result = await sendEmailLoginOtp(req.body);
+    res.json({
+      success: true,
+      message:
+        result.deliveryMode === 'dev_console'
+          ? 'Dev mode active: Login OTP logged to the backend server terminal.'
+          : 'Login OTP sent to your Gmail address.',
+      ...result,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/login-otp/verify', authRateLimiter, validateBody(loginOtpVerifySchema), async (req, res, next) => {
+  try {
+    const user = await verifyEmailLoginOtp(req.body);
     await issueAuthCookies(res, user);
     res.json({ success: true, user });
   } catch (err) {
@@ -107,7 +163,7 @@ router.get('/me', authenticate, (req, res) => {
 router.post('/forgot-password', otpRateLimiter, validateBody(forgotSchema), async (req, res, next) => {
   try {
     await requestPasswordReset(req.body);
-    res.json({ success: true, message: 'If the account exists, a reset OTP has been dispatched.' });
+    res.json({ success: true, message: 'If the account exists, a Gmail reset OTP has been dispatched.' });
   } catch (err) {
     next(err);
   }
