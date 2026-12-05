@@ -1,4 +1,4 @@
-const API_BASE = '/api/v1';
+const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1';
 
 let refreshPromise = null;
 
@@ -44,11 +44,21 @@ export async function apiRequest(path, options = {}) {
   const data = contentType.includes('application/json') ? await res.json() : await res.text();
 
   if (!res.ok) {
-    const err = new Error(data?.message || 'Request failed');
+    const message =
+      typeof data === 'object' && data?.message
+        ? data.message
+        : res.status === 404 && !contentType.includes('application/json')
+        ? 'Backend API is not connected. Deploy the Node.js + MySQL backend and configure VITE_API_BASE.'
+        : 'Request failed';
+    const err = new Error(message);
     err.status = res.status;
-    err.code = data?.code;
-    err.details = data?.details;
+    err.code = typeof data === 'object' ? data?.code : undefined;
+    err.details = typeof data === 'object' ? data?.details : undefined;
     throw err;
+  }
+
+  if (typeof data !== 'object') {
+    throw new Error('Backend API is not connected. Deploy the Node.js + MySQL backend and configure VITE_API_BASE.');
   }
 
   return data;

@@ -44,7 +44,7 @@ export function App() {
     <ToastProvider>
       <AuthProvider>
         <CartProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <Routes>
               {/* Public & Storefront */}
               <Route element={<PublicLayout />}>
